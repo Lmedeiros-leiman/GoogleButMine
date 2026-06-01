@@ -58,13 +58,36 @@ describe("host politeness", () => {
       expect(job!.url).toBe("https://other.com/b");
     });
 
-    it("marks the returned job as visited", () => {
+    it("leaves the returned job pending until it is finalized", () => {
       storage.enqueueJob({ kind: "crawl-job", url: "https://example.com/page", depth: 0, seedHost: "example.com" });
 
       storage.nextEligibleJob(Date.now());
       const second = storage.nextEligibleJob(Date.now());
 
-      expect(second).toBeUndefined();
+      expect(second).toBeDefined();
+      expect(second!.url).toBe("https://example.com/page");
+    });
+
+    it("does not return retry-delayed jobs before their next attempt time", () => {
+      const now = Date.now();
+      storage.enqueueJob({ kind: "crawl-job", url: "https://example.com/page", depth: 0, seedHost: "example.com" });
+      storage.scheduleRetry("https://example.com/page", 1, now + 5_000, "http-error:503");
+
+      expect(storage.nextEligibleJob(now)).toBeUndefined();
+      expect(storage.nextEligibleJob(now + 5_001)?.url).toBe("https://example.com/page");
+    });
+
+    it("persists retry state across storage instances", () => {
+      const dbPath = join(tempDir, "test.sqlite");
+      const now = Date.now();
+      storage.enqueueJob({ kind: "crawl-job", url: "https://example.com/page", depth: 0, seedHost: "example.com" });
+      storage.scheduleRetry("https://example.com/page", 1, now + 5_000, "http-error:503");
+      storage.close();
+
+      storage = new CrawlerStorage(dbPath);
+      expect(storage.nextEligibleJob(now)).toBeUndefined();
+      const job = storage.nextEligibleJob(now + 5_001);
+      expect(job?.attemptCount).toBe(1);
     });
   });
 

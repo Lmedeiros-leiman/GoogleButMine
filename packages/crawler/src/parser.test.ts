@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { htmlResponseToParsedPage, parseHtml } from "./parser.js";
+import { decideCanonicalUrl, htmlResponseToParsedPage, parseHtml } from "./parser.js";
 import type { HtmlResponse } from "./types.js";
 
 describe("parseHtml", () => {
@@ -48,6 +48,34 @@ describe("htmlResponseToParsedPage", () => {
     const page = htmlResponseToParsedPage(makeHtmlResponse("<main>No title here</main>"));
     expect(page.kind).toBe("parsed-html-page");
     expect(page.title).toBeNull();
+  });
+
+  it("marks pages as canonical primary when canonical is absent", () => {
+    const page = htmlResponseToParsedPage(makeHtmlResponse("<main>No canonical here</main>"));
+    expect(page.canonicalDecision).toEqual({
+      kind: "canonical-primary",
+      url: "https://example.com/"
+    });
+  });
+
+  it("normalizes absolute canonical URLs and marks duplicates", () => {
+    const page = htmlResponseToParsedPage(makeHtmlResponse(
+      `<html><head><link rel="canonical" href="https://EXAMPLE.com/canonical/?b=2&a=1&utm_source=x" /></head></html>`
+    ));
+
+    expect(page.canonicalUrl).toBe("https://example.com/canonical?a=1&b=2");
+    expect(page.canonicalDecision).toEqual({
+      kind: "canonical-duplicate",
+      url: "https://example.com/",
+      canonicalUrl: "https://example.com/canonical?a=1&b=2"
+    });
+  });
+
+  it("marks pages as canonical primary when canonical normalizes to the requested URL", () => {
+    expect(decideCanonicalUrl("https://example.com/path?b=2&a=1", "https://EXAMPLE.com/path/?a=1&b=2#section")).toEqual({
+      kind: "canonical-primary",
+      url: "https://example.com/path?a=1&b=2"
+    });
   });
 });
 

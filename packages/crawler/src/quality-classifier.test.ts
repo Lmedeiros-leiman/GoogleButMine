@@ -30,6 +30,23 @@ describe("classifyPageQuality", () => {
       "noindex-page-record"
     );
   });
+
+  it("preserves canonical decisions on classified records", () => {
+    const result = classifyPageQuality(makePage({
+      canonicalUrl: "https://example.com/canonical",
+      canonicalDecision: {
+        kind: "canonical-duplicate",
+        url: "https://example.com",
+        canonicalUrl: "https://example.com/canonical"
+      }
+    }));
+
+    expect(result.canonicalDecision).toEqual({
+      kind: "canonical-duplicate",
+      url: "https://example.com",
+      canonicalUrl: "https://example.com/canonical"
+    });
+  });
 });
 
 function makePage(overrides: Partial<ParsedHtmlPage> = {}): ParsedHtmlPage {
@@ -46,6 +63,10 @@ function makePage(overrides: Partial<ParsedHtmlPage> = {}): ParsedHtmlPage {
     textLength: 560,
     headings: [],
     canonicalUrl: null,
+    canonicalDecision: {
+      kind: "canonical-primary",
+      url: "https://example.com"
+    },
     robotsDirectives: [],
     formSignals: [],
     ...overrides

@@ -105,6 +105,26 @@ describe("crawler crawl --seeds CLI", () => {
     }
   });
 
+  it("accepts crawl trap tuning options", async () => {
+    const dbPath = join(tempDir, "test.sqlite");
+
+    await execFileAsync("node", [
+      ...CLI, "crawl",
+      "--seed", "https://example.com/",
+      "--max-pages", "0",
+      "--max-url-depth", "4",
+      "--max-query-params", "2",
+      "--db", dbPath
+    ], { cwd: process.cwd() });
+
+    const storage = new CrawlerStorage(dbPath);
+    try {
+      expect(storage.pendingJobCount()).toBe(1);
+    } finally {
+      storage.close();
+    }
+  });
+
   it("rejects --max-pages-per-host 0", async () => {
     const dbPath = join(tempDir, "test.sqlite");
 
@@ -128,6 +148,34 @@ describe("crawler crawl --seeds CLI", () => {
         "--seed", "https://example.com/",
         "--max-pages", "0",
         "--max-pages-per-host", "1.5",
+        "--db", dbPath
+      ], { cwd: process.cwd() })
+    ).rejects.toThrow();
+  });
+
+  it("rejects negative crawl trap tuning values", async () => {
+    const dbPath = join(tempDir, "test.sqlite");
+
+    await expect(
+      execFileAsync("node", [
+        ...CLI, "crawl",
+        "--seed", "https://example.com/",
+        "--max-pages", "0",
+        "--max-url-depth", "-1",
+        "--db", dbPath
+      ], { cwd: process.cwd() })
+    ).rejects.toThrow();
+  });
+
+  it("rejects non-integer crawl trap tuning values", async () => {
+    const dbPath = join(tempDir, "test.sqlite");
+
+    await expect(
+      execFileAsync("node", [
+        ...CLI, "crawl",
+        "--seed", "https://example.com/",
+        "--max-pages", "0",
+        "--max-query-params", "1.5",
         "--db", dbPath
       ], { cwd: process.cwd() })
     ).rejects.toThrow();

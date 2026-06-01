@@ -33,6 +33,34 @@ describe("crawler inspect CLI", () => {
     const summary = JSON.parse(stdout) as CrawlerInspectSummary;
     expect(summary.records.total).toBe(1);
     expect(summary.records.byKind).toEqual([{ kind: "dead-page-record", count: 1 }]);
+    expect(summary.hosts).toEqual([
+      {
+        host: "example.com",
+        records: 1,
+        pendingJobs: 0,
+        visitedJobs: 0,
+        attempts: 1,
+        indexableRecords: 0,
+        deadRecords: 1
+      }
+    ]);
+  });
+
+  it("prints all host summaries in human output with --hosts", async () => {
+    const dbPath = join(tempDir, "hosts.sqlite");
+    const storage = new CrawlerStorage(dbPath);
+    for (let index = 0; index < 11; index += 1) {
+      storage.save(makeDeadRecord(`https://host-${index}.example/missing`));
+    }
+    storage.close();
+
+    const { stdout } = await execFileAsync("node", ["--import", "tsx", "packages/crawler/src/cli.ts", "inspect", "--db", dbPath, "--hosts"], {
+      cwd: process.cwd()
+    });
+
+    expect(stdout).toContain("Hosts");
+    expect(stdout).toContain("host-0.example records=1 pending=0 visited=0 attempts=1 indexable=0 dead=1");
+    expect(stdout).toContain("host-10.example records=1 pending=0 visited=0 attempts=1 indexable=0 dead=1");
   });
 });
 

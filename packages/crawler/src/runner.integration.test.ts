@@ -61,6 +61,23 @@ describe("runCrawler", () => {
             </html>
           `);
           break;
+        case "/trap-source":
+          response.writeHead(200, { "content-type": "text/html" });
+          response.end(`
+            <html>
+              <head><title>Trap Source</title></head>
+              <body>
+                <p>${"Useful trap source content. ".repeat(20)}</p>
+                <a href="/safe-from-trap-source">Safe</a>
+                <a href="/search?q=trap">Search trap</a>
+              </body>
+            </html>
+          `);
+          break;
+        case "/safe-from-trap-source":
+          response.writeHead(200, { "content-type": "text/html" });
+          response.end(`<title>Safe</title>${"Safe useful content. ".repeat(25)}`);
+          break;
         case "/huge":
           response.writeHead(200, { "content-type": "text/html" });
           response.end("x".repeat(256));
@@ -107,7 +124,8 @@ describe("runCrawler", () => {
       delayMs: 0,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
 
     const storage = new CrawlerStorage(dbPath);
@@ -148,7 +166,8 @@ describe("runCrawler", () => {
       delayMs: 0,
       maxBytes: 128,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
 
     const storage = new CrawlerStorage(dbPath);
@@ -174,7 +193,8 @@ describe("runCrawler", () => {
       delayMs: 0,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
 
     const storage = new CrawlerStorage(dbPath);
@@ -184,6 +204,41 @@ describe("runCrawler", () => {
     expect(records).toHaveLength(1);
     expect(records[0]?.kind).toBe("noindex-page-record");
     expect(records.some((record) => record.url === `${baseUrl}/blocked-by-nofollow`)).toBe(false);
+  });
+
+  it("records crawl traps instead of enqueueing discovered trap URLs", async () => {
+    const dbPath = join(tempDir, "crawl-traps.sqlite");
+
+    await runCrawler({
+      seeds: [`${baseUrl}/trap-source`],
+      maxPages: 10,
+      maxDepth: 1,
+      dbPath,
+      timeoutMs: 2_000,
+      delayMs: 0,
+      maxBytes: 5_000,
+      userAgent: "GoogleButMineCrawler/0.1",
+      ignoreRobots: true
+    });
+
+    const storage = new CrawlerStorage(dbPath);
+    const records = storage.all();
+    const summary = storage.inspectSummary(10);
+    storage.close();
+
+    expect(records.map((record) => record.url).sort()).toEqual([
+      `${baseUrl}/safe-from-trap-source`,
+      `${baseUrl}/trap-source`
+    ]);
+    expect(summary.frontier.byStatus).toEqual([{ status: "visited", count: 2 }]);
+    expect(summary.skips.byReason).toEqual([{ reason: "search-url", count: 1 }]);
+    expect(summary.skips.recent).toMatchObject([
+      {
+        url: `${baseUrl}/search?q=trap`,
+        reason: "search-url",
+        sourceUrl: `${baseUrl}/trap-source`
+      }
+    ]);
   });
 
   it("respects delayMs between fetches", async () => {
@@ -198,7 +253,8 @@ describe("runCrawler", () => {
       delayMs: 50,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
 
     const storage = new CrawlerStorage(dbPath);
@@ -223,7 +279,8 @@ describe("runCrawler", () => {
       delayMs: 0,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
 
     await runCrawler({
@@ -235,7 +292,8 @@ describe("runCrawler", () => {
       delayMs: 0,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
 
     const storage = new CrawlerStorage(dbPath);
@@ -259,7 +317,8 @@ describe("runCrawler", () => {
       delayMs: 0,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
 
     const storage = new CrawlerStorage(dbPath);
@@ -285,7 +344,8 @@ describe("runCrawler", () => {
       delayMs: 0,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
 
     await runCrawler({
@@ -298,7 +358,8 @@ describe("runCrawler", () => {
       delayMs: 0,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
 
     const storage = new CrawlerStorage(dbPath);
@@ -361,7 +422,8 @@ describe("runCrawler per-host politeness", () => {
       delayMs,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
     const elapsed = Date.now() - start;
 
@@ -389,7 +451,8 @@ describe("runCrawler per-host politeness", () => {
       delayMs,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
     const elapsed = Date.now() - start;
 
@@ -415,7 +478,8 @@ describe("runCrawler per-host politeness", () => {
       delayMs: 0,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
 
     const storage = new CrawlerStorage(dbPath);
@@ -440,7 +504,8 @@ describe("runCrawler per-host politeness", () => {
       delayMs: 0,
       maxBytes: 5_000,
       userAgent: "GoogleButMineCrawler/0.1",
-      ignoreRobots: true
+      ignoreRobots: true,
+      maxRetries: 0
     });
 
     const storage = new CrawlerStorage(dbPath);
@@ -448,5 +513,145 @@ describe("runCrawler per-host politeness", () => {
     storage.close();
 
     expect(records).toHaveLength(1);
+  });
+});
+
+describe("runCrawler retry backoff", () => {
+  let server: Server;
+  let baseUrl: string;
+  let tempDir: string;
+  let flakyCount: number;
+  let always503Count: number;
+
+  beforeEach(async () => {
+    tempDir = mkdtempSync(join(tmpdir(), "crawler-retry-integration-"));
+    flakyCount = 0;
+    always503Count = 0;
+
+    server = createServer((request, response) => {
+      switch (request.url) {
+        case "/flaky":
+          flakyCount++;
+          if (flakyCount === 1) {
+            response.writeHead(503, { "content-type": "text/plain" });
+            response.end("try later");
+            return;
+          }
+          response.writeHead(200, { "content-type": "text/html" });
+          response.end(`<html><head><title>Recovered</title></head><body>${"Recovered content. ".repeat(25)}</body></html>`);
+          return;
+        case "/always-503":
+          always503Count++;
+          response.writeHead(503, { "content-type": "text/plain" });
+          response.end("still unavailable");
+          return;
+        case "/missing":
+          response.writeHead(404, { "content-type": "text/plain" });
+          response.end("missing");
+          return;
+        default:
+          response.writeHead(500);
+          response.end("unexpected");
+      }
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") {
+      throw new Error("Expected TCP server address");
+    }
+    baseUrl = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it("retries a temporary 503 without saving a dead record", async () => {
+    const dbPath = join(tempDir, "flaky.sqlite");
+
+    await runCrawler({
+      seeds: [`${baseUrl}/flaky`],
+      maxPages: 1,
+      maxDepth: 0,
+      dbPath,
+      timeoutMs: 2_000,
+      delayMs: 0,
+      maxBytes: 5_000,
+      userAgent: "GoogleButMineCrawler/0.1",
+      ignoreRobots: true,
+      maxRetries: 1,
+      retryBaseDelayMs: 1
+    });
+
+    const storage = new CrawlerStorage(dbPath);
+    const records = storage.all();
+    storage.close();
+
+    expect(flakyCount).toBe(2);
+    expect(records).toHaveLength(1);
+    expect(records[0]?.kind).toBe("indexable-page-record");
+  });
+
+  it("saves a dead record after the final retry fails", async () => {
+    const dbPath = join(tempDir, "always-503.sqlite");
+
+    await runCrawler({
+      seeds: [`${baseUrl}/always-503`],
+      maxPages: 1,
+      maxDepth: 0,
+      dbPath,
+      timeoutMs: 2_000,
+      delayMs: 0,
+      maxBytes: 5_000,
+      userAgent: "GoogleButMineCrawler/0.1",
+      ignoreRobots: true,
+      maxRetries: 1,
+      retryBaseDelayMs: 1
+    });
+
+    const storage = new CrawlerStorage(dbPath);
+    const records = storage.all();
+    storage.close();
+
+    expect(always503Count).toBe(2);
+    expect(records).toEqual([
+      expect.objectContaining({
+        kind: "dead-page-record",
+        reason: "http-error",
+        status: 503
+      })
+    ]);
+  });
+
+  it("does not retry non-retryable 404 responses", async () => {
+    const dbPath = join(tempDir, "missing.sqlite");
+
+    await runCrawler({
+      seeds: [`${baseUrl}/missing`],
+      maxPages: 1,
+      maxDepth: 0,
+      dbPath,
+      timeoutMs: 2_000,
+      delayMs: 0,
+      maxBytes: 5_000,
+      userAgent: "GoogleButMineCrawler/0.1",
+      ignoreRobots: true,
+      maxRetries: 2,
+      retryBaseDelayMs: 1
+    });
+
+    const storage = new CrawlerStorage(dbPath);
+    const records = storage.all();
+    storage.close();
+
+    expect(records).toEqual([
+      expect.objectContaining({
+        kind: "dead-page-record",
+        reason: "http-error",
+        status: 404
+      })
+    ]);
   });
 });
