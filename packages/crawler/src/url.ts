@@ -8,11 +8,7 @@ export function normalizeUrl(input: string): string | null {
     }
 
     url.hash = "";
-    for (const param of [...url.searchParams.keys()]) {
-      if (param.toLowerCase().startsWith("utm_") || param === "fbclid" || param === "gclid") {
-        url.searchParams.delete(param);
-      }
-    }
+    url.hostname = url.hostname.toLowerCase();
 
     if ((url.protocol === "http:" && url.port === "80") || (url.protocol === "https:" && url.port === "443")) {
       url.port = "";
@@ -21,6 +17,8 @@ export function normalizeUrl(input: string): string | null {
     if (url.pathname !== "/" && url.pathname.endsWith("/")) {
       url.pathname = url.pathname.slice(0, -1);
     }
+
+    normalizeSearchParams(url);
 
     return url.toString();
   } catch {
@@ -57,4 +55,30 @@ export function resolveLink(href: string, baseUrl: string): string | null {
   } catch {
     return null;
   }
+}
+
+function normalizeSearchParams(url: URL): void {
+  const keptParams = [...url.searchParams.entries()]
+    .filter(([key, value]) => !shouldRemoveQueryParam(key, value))
+    .sort(([keyA, valueA], [keyB, valueB]) => keyA.localeCompare(keyB) || valueA.localeCompare(valueB));
+
+  url.search = "";
+  for (const [key, value] of keptParams) {
+    url.searchParams.append(key, value);
+  }
+}
+
+function shouldRemoveQueryParam(key: string, value: string): boolean {
+  const normalizedKey = key.toLowerCase();
+  return (
+    value === "" ||
+    normalizedKey.startsWith("utm_") ||
+    normalizedKey === "fbclid" ||
+    normalizedKey === "gclid" ||
+    normalizedKey === "sid" ||
+    normalizedKey === "sessionid" ||
+    normalizedKey === "session_id" ||
+    normalizedKey === "phpsessid" ||
+    normalizedKey === "jsessionid"
+  );
 }

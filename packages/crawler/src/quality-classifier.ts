@@ -61,6 +61,7 @@ function basePage(page: ParsedHtmlPage) {
     textLength: page.textLength,
     headings: page.headings,
     canonicalUrl: page.canonicalUrl,
+    canonicalDecision: page.canonicalDecision,
     robotsDirectives: page.robotsDirectives,
     formSignals: page.formSignals
   };

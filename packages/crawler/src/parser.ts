@@ -1,6 +1,6 @@
 import * as cheerio from "cheerio";
-import type { HtmlResponse, ParsedHtmlPage, RobotsDirective } from "./types.js";
-import { resolveLink } from "./url.js";
+import type { CanonicalUrlDecision, HtmlResponse, ParsedHtmlPage, RobotsDirective } from "./types.js";
+import { normalizeUrl, resolveLink } from "./url.js";
 
 export type ParsedHtml = {
   title: string | null;
@@ -68,7 +68,26 @@ export function htmlResponseToParsedPage(response: HtmlResponse): ParsedHtmlPage
     fetchedAt: response.fetchedAt,
     status: response.status,
     contentType: "text/html",
+    canonicalDecision: decideCanonicalUrl(response.requestedUrl, parsed.canonicalUrl),
     ...parsed
+  };
+}
+
+export function decideCanonicalUrl(url: string, canonicalUrl: string | null): CanonicalUrlDecision {
+  const normalizedUrl = normalizeUrl(url) ?? url;
+  const normalizedCanonicalUrl = canonicalUrl ? normalizeUrl(canonicalUrl) : null;
+
+  if (!normalizedCanonicalUrl || normalizedCanonicalUrl === normalizedUrl) {
+    return {
+      kind: "canonical-primary",
+      url: normalizedUrl
+    };
+  }
+
+  return {
+    kind: "canonical-duplicate",
+    url: normalizedUrl,
+    canonicalUrl: normalizedCanonicalUrl
   };
 }
 

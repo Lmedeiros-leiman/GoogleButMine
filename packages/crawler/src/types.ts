@@ -4,6 +4,7 @@ export type CrawlJob = {
   depth: number;
   seedHost: string;
   discoveredFrom?: string;
+  attemptCount?: number;
 };
 
 export type NormalizedCrawlJob = {
@@ -78,6 +79,10 @@ export type DeadPageRecord = {
 
 export type RobotsDirective = "noindex" | "nofollow";
 
+export type CanonicalUrlDecision =
+  | { kind: "canonical-primary"; url: string }
+  | { kind: "canonical-duplicate"; url: string; canonicalUrl: string };
+
 export type ParsedHtmlPage = {
   kind: "parsed-html-page";
   url: string;
@@ -91,6 +96,7 @@ export type ParsedHtmlPage = {
   textLength: number;
   headings: string[];
   canonicalUrl: string | null;
+  canonicalDecision: CanonicalUrlDecision;
   robotsDirectives: RobotsDirective[];
   formSignals: string[];
 };
@@ -108,6 +114,7 @@ export type IndexablePageRecord = {
   textLength: number;
   headings: string[];
   canonicalUrl: string | null;
+  canonicalDecision: CanonicalUrlDecision;
   robotsDirectives: RobotsDirective[];
   formSignals: string[];
 };
@@ -125,6 +132,7 @@ export type LoginPageRecord = {
   textLength: number;
   headings: string[];
   canonicalUrl: string | null;
+  canonicalDecision: CanonicalUrlDecision;
   robotsDirectives: RobotsDirective[];
   formSignals: string[];
   signals: string[];
@@ -143,6 +151,7 @@ export type LowContentPageRecord = {
   textLength: number;
   headings: string[];
   canonicalUrl: string | null;
+  canonicalDecision: CanonicalUrlDecision;
   robotsDirectives: RobotsDirective[];
   formSignals: string[];
 };
@@ -160,6 +169,7 @@ export type SoftErrorPageRecord = {
   textLength: number;
   headings: string[];
   canonicalUrl: string | null;
+  canonicalDecision: CanonicalUrlDecision;
   robotsDirectives: RobotsDirective[];
   formSignals: string[];
   signals: string[];
@@ -178,6 +188,7 @@ export type NoindexPageRecord = {
   textLength: number;
   headings: string[];
   canonicalUrl: string | null;
+  canonicalDecision: CanonicalUrlDecision;
   robotsDirectives: RobotsDirective[];
   formSignals: string[];
 };
@@ -196,6 +207,10 @@ export type RobotsPolicyResult =
   | { kind: "robots-disallowed"; url: string; rule: string }
   | { kind: "robots-unavailable"; url: string; reason: string };
 
+export type RetryDecision =
+  | { kind: "retry-later"; url: string; nextAttemptAfter: string; attempt: number }
+  | { kind: "give-up"; url: string; reason: DeadPageRecord["reason"] };
+
 export type CrawlOptions = {
   seeds: string[];
   maxPages: number;
@@ -207,6 +222,10 @@ export type CrawlOptions = {
   maxBytes: number;
   userAgent: string;
   ignoreRobots: boolean;
+  maxRetries?: number;
+  retryBaseDelayMs?: number;
+  maxUrlDepth?: number;
+  maxQueryParams?: number;
 };
 
 export type RecordKindCount = {
@@ -226,10 +245,32 @@ export type AttemptSummary = {
   attemptedAt: string;
 };
 
+export type CrawlSkipReasonCount = {
+  reason: string;
+  count: number;
+};
+
+export type CrawlSkipSummary = {
+  url: string;
+  reason: string;
+  sourceUrl: string | null;
+  createdAt: string;
+};
+
 export type RecordExample = {
   url: string;
   title?: string | null;
   reason?: string;
+};
+
+export type HostInspectSummary = {
+  host: string;
+  records: number;
+  pendingJobs: number;
+  visitedJobs: number;
+  attempts: number;
+  indexableRecords: number;
+  deadRecords: number;
 };
 
 export type CrawlerInspectSummary = {
@@ -245,9 +286,15 @@ export type CrawlerInspectSummary = {
     total: number;
     recent: AttemptSummary[];
   };
+  skips: {
+    total: number;
+    byReason: CrawlSkipReasonCount[];
+    recent: CrawlSkipSummary[];
+  };
   examples: {
     byKind: Record<string, RecordExample[]>;
   };
+  hosts: HostInspectSummary[];
 };
 
 export type HostState = {
