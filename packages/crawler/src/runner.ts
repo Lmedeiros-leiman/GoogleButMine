@@ -1,11 +1,13 @@
 import { classifyResponse, failedFetchToRecord, unsupportedResponseToRecord } from "./classifier.js";
+import { DEFAULT_CRAWL_TRAP_OPTIONS, detectCrawlTrap } from "./crawl-traps.js";
 import { fetchJob } from "./fetcher.js";
 import { htmlResponseToParsedPage } from "./parser.js";
 import { applySingleHostPolicy } from "./policy.js";
 import { classifyPageQuality } from "./quality-classifier.js";
+import { decideRetry } from "./retry.js";
 import { RobotsCache } from "./robots.js";
 import { CrawlerStorage } from "./storage.js";
-import type { CrawlOptions, PageRecord } from "./types.js";
+import type { CrawlOptions, FetchFailure, PageRecord } from "./types.js";
 import { hostForUrl, normalizeJob } from "./url.js";
 
 export type CrawlSummary = {
@@ -20,6 +22,10 @@ export async function runCrawler(options: CrawlOptions): Promise<CrawlSummary> {
     timeoutMs: options.timeoutMs,
     userAgent: options.userAgent
   });
+  const maxRetries = options.maxRetries ?? 2;
+  const retryBaseDelayMs = options.retryBaseDelayMs ?? 30_000;
+  const maxUrlDepth = options.maxUrlDepth ?? DEFAULT_CRAWL_TRAP_OPTIONS.maxUrlDepth;
+  const maxQueryParams = options.maxQueryParams ?? DEFAULT_CRAWL_TRAP_OPTIONS.maxQueryParams;
   let saved = 0;
 
   try {
@@ -63,11 +69,13 @@ export async function runCrawler(options: CrawlOptions): Promise<CrawlSummary> {
 
       const normalizedJob = normalizeJob(job);
       if (!normalizedJob) {
+        storage.markJobVisited(job.url);
         continue;
       }
 
       const policyResult = applySingleHostPolicy(normalizedJob);
       if (policyResult.kind === "rejected-crawl-job") {
+        storage.markJobVisited(job.url);
         continue;
       }
 
@@ -75,32 +83,58 @@ export async function runCrawler(options: CrawlOptions): Promise<CrawlSummary> {
         const robotsResult = await robotsCache.checkUrl(policyResult.url);
         if (robotsResult.kind === "robots-disallowed") {
           storage.recordRobotsSkip(policyResult.url, "robots-disallowed", robotsResult.rule);
+          storage.markJobVisited(job.url);
           continue;
         }
         if (robotsResult.kind === "robots-unavailable") {
           storage.recordRobotsSkip(policyResult.url, "robots-unavailable", robotsResult.reason);
+          storage.markJobVisited(job.url);
           continue;
         }
       }
 
       const fetchResult = await fetchJob(policyResult, options.timeoutMs, options.maxBytes, options.userAgent);
-      const record = recordFromFetchResult(fetchResult);
-      storage.save(record);
-      saved += 1;
-
       const host = hostForUrl(job.url);
       if (host) {
         storage.touchHostState(host, Date.now() + options.delayMs);
       }
+
+      if (fetchResult.kind === "fetch-failure") {
+        const retryDecision = decideRetry(fetchResult, {
+          attemptCount: job.attemptCount ?? 0,
+          maxRetries,
+          retryBaseDelayMs
+        });
+        if (retryDecision.kind === "retry-later") {
+          storage.scheduleRetry(
+            job.url,
+            retryDecision.attempt,
+            Date.parse(retryDecision.nextAttemptAfter),
+            lastErrorFromFailure(fetchResult)
+          );
+          continue;
+        }
+      }
+
+      const record = recordFromFetchResult(fetchResult);
+      storage.save(record);
+      storage.markJobVisited(job.url);
+      saved += 1;
 
       if (job.depth >= options.maxDepth || !("links" in record) || record.robotsDirectives.includes("nofollow")) {
         continue;
       }
 
       for (const link of record.links) {
+        const trapDecision = detectCrawlTrap(link, { maxUrlDepth, maxQueryParams });
+        if (trapDecision.kind === "crawl-trap-url") {
+          storage.recordCrawlSkip(trapDecision.url, trapDecision.reason, record.finalUrl);
+          continue;
+        }
+
         storage.enqueueJob({
           kind: "crawl-job",
-          url: link,
+          url: trapDecision.url,
           depth: job.depth + 1,
           seedHost: job.seedHost,
           discoveredFrom: record.finalUrl
@@ -144,6 +178,10 @@ function recordFromFetchResult(fetchResult: Awaited<ReturnType<typeof fetchJob>>
   }
 
   return classifyPageQuality(htmlResponseToParsedPage(classified));
+}
+
+function lastErrorFromFailure(failure: FetchFailure): string {
+  return failure.status === undefined ? failure.reason : `${failure.reason}:${failure.status}`;
 }
 
 function sleep(ms: number): Promise<void> {

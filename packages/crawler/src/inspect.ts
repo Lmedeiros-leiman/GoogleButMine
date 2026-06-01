@@ -1,6 +1,12 @@
 import type { CrawlerInspectSummary } from "./types.js";
 
-export function formatInspectSummary(summary: CrawlerInspectSummary): string {
+export type InspectFormatOptions = {
+  showAllHosts?: boolean;
+};
+
+const DEFAULT_HOST_LIMIT = 10;
+
+export function formatInspectSummary(summary: CrawlerInspectSummary, options: InspectFormatOptions = {}): string {
   const lines: string[] = [];
 
   lines.push(`Crawler DB: ${summary.dbPath}`);
@@ -22,11 +28,35 @@ export function formatInspectSummary(summary: CrawlerInspectSummary): string {
   }
 
   lines.push("");
+  lines.push("Hosts");
+  const hosts = options.showAllHosts ? summary.hosts : summary.hosts.slice(0, DEFAULT_HOST_LIMIT);
+  if (hosts.length === 0) {
+    lines.push("  no hosts");
+  } else {
+    for (const host of hosts) {
+      lines.push(
+        `  ${host.host} records=${host.records} pending=${host.pendingJobs} visited=${host.visitedJobs} attempts=${host.attempts} indexable=${host.indexableRecords} dead=${host.deadRecords}`
+      );
+    }
+  }
+
+  lines.push("");
   lines.push("Attempts");
   lines.push(`  total: ${summary.attempts.total}`);
   for (const attempt of summary.attempts.recent) {
     const status = attempt.status === null ? "none" : attempt.status.toString();
     lines.push(`  ${attempt.attemptedAt} ${attempt.recordKind} ${status} ${attempt.url}`);
+  }
+
+  lines.push("");
+  lines.push("Skips");
+  lines.push(`  total: ${summary.skips.total}`);
+  for (const row of summary.skips.byReason) {
+    lines.push(`  ${row.reason}: ${row.count}`);
+  }
+  for (const skip of summary.skips.recent) {
+    const source = skip.sourceUrl ? ` from=${skip.sourceUrl}` : "";
+    lines.push(`  ${skip.createdAt} ${skip.reason} ${skip.url}${source}`);
   }
 
   lines.push("");

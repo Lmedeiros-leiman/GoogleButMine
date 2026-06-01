@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Command } from "commander";
+import { DEFAULT_CRAWL_TRAP_OPTIONS } from "./crawl-traps.js";
 import { formatInspectSummary } from "./inspect.js";
 import { runCrawler } from "./runner.js";
 import { loadSeedsFromFile } from "./seeds.js";
@@ -26,6 +27,10 @@ program
   .option("--max-bytes <bytes>", "maximum response body size in bytes", parsePositiveInteger, 5_000_000)
   .option("--user-agent <agent>", "User-Agent header for requests", "GoogleButMineCrawler/0.1")
   .option("--ignore-robots", "ignore robots.txt rules (for local experiments)", false)
+  .option("--max-retries <count>", "maximum retry attempts after the first fetch", parseNonNegativeInteger, 2)
+  .option("--retry-base-delay-ms <ms>", "base delay for retry backoff in milliseconds", parseNonNegativeInteger, 30_000)
+  .option("--max-url-depth <depth>", "maximum URL path depth before treating a discovered link as a crawl trap", parseNonNegativeInteger, DEFAULT_CRAWL_TRAP_OPTIONS.maxUrlDepth)
+  .option("--max-query-params <count>", "maximum query parameter count before treating a discovered link as a crawl trap", parseNonNegativeInteger, DEFAULT_CRAWL_TRAP_OPTIONS.maxQueryParams)
   .action(
     async (options: {
       seed: string[];
@@ -39,6 +44,10 @@ program
       maxBytes: number;
       userAgent: string;
       ignoreRobots: boolean;
+      maxRetries: number;
+      retryBaseDelayMs: number;
+      maxUrlDepth: number;
+      maxQueryParams: number;
     }) => {
     let allSeeds: string[] = [...options.seed];
 
@@ -65,6 +74,10 @@ program
       maxBytes: options.maxBytes,
       userAgent: options.userAgent,
       ignoreRobots: options.ignoreRobots,
+      maxRetries: options.maxRetries,
+      retryBaseDelayMs: options.retryBaseDelayMs,
+      maxUrlDepth: options.maxUrlDepth,
+      maxQueryParams: options.maxQueryParams,
       ...(options.maxPagesPerHost === undefined ? {} : { maxPagesPerHost: options.maxPagesPerHost })
     });
 
@@ -77,8 +90,9 @@ program
   .description("Inspect crawler SQLite records without running a crawl")
   .option("--db <path>", "SQLite database path", ".data/crawler.sqlite")
   .option("--examples <count>", "number of examples to show per category", parseNonNegativeInteger, 5)
+  .option("--hosts", "show all host summaries", false)
   .option("--json", "print machine-readable JSON", false)
-  .action((options: { db: string; examples: number; json: boolean }) => {
+  .action((options: { db: string; examples: number; hosts: boolean; json: boolean }) => {
     const storage = new CrawlerStorage(options.db);
     try {
       const summary = storage.inspectSummary(options.examples);
@@ -87,7 +101,7 @@ program
         return;
       }
 
-      console.log(formatInspectSummary(summary));
+      console.log(formatInspectSummary(summary, { showAllHosts: options.hosts }));
     } finally {
       storage.close();
     }
